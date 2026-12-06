@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FF FULL RED HITBOX INJECTOR</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        body { background:#0a0a0a; color:#ff3333; font-family:'Segoe UI', sans-serif; padding:20px; text-align:center; }
+        .box { max-width:500px; margin:auto; background:#111; border:2px solid #ff3333; padding:20px; border-radius:10px; box-shadow: 0 0 15px #ff333380; }
+        input[type=file] { display: none; }
+        .btn { display:block; width:100%; background:#ff3333; color:#fff; padding:15px; margin:10px 0; border-radius:5px; cursor:pointer; font-weight:bold; border:none; text-transform:uppercase;}
+        .btn:hover { background:#fff; color:#ff3333; }
+        #log { height:200px; background:#000; border:1px solid #333; padding:10px; overflow-y:auto; text-align:left; font-size:12px; color:#0f0; white-space:pre-wrap; margin-top:15px;}
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h2>🩸 FULL RED HITBOX INJECTOR</h2>
+        <p style="font-size:12px; color:#aaa;">Bơm code kéo giãn xương để hitbox toàn thân</p>
+        
+        <label class="btn" for="fileInput" id="fileLabel">📁 CHỌN FILE ASSETINDEXER</label>
+        <input type="file" id="fileInput">
+        
+        <button class="btn" id="btnInject" style="background:#ff0055; color:#fff; margin-top:20px;">💉 BƠM CODE (FULL RED)</button>
+        <button class="btn hidden" id="btnDownload" style="background:#00ff00; color:#000;">📥 TẢI FILE ĐÃ BƠM</button>
+        
+        <div id="log">// Hệ thống sẵn sàng...</div>
+    </div>
+
+    <script>
+        let fileBytes = null, fileName = "";
+        const logBox = document.getElementById('log');
+        function log(m) { logBox.innerHTML += "\n> " + m; logBox.scrollTop = logBox.scrollHeight; }
+
+        document.getElementById('fileInput').addEventListener('change', e => {
+            const f = e.target.files[0]; if(!f) return;
+            fileName = f.name;
+            document.getElementById('fileLabel').textContent = "✅ " + f.name;
+            const r = new FileReader();
+            r.onload = ev => { 
+                fileBytes = new Uint8Array(ev.target.result); 
+                log("✅ Đã load file: " + f.name); 
+            };
+            r.readAsArrayBuffer(f);
+        });
+
+        // Hàm chuyển số Float sang Hex (Little Endian)
+        function floatToBytes(val) {
+            let b = new ArrayBuffer(4); let v = new DataView(b);
+            v.setFloat32(0, val, true); return new Uint8Array(b);
+        }
+
+        document.getElementById('btnInject').addEventListener('click', async () => {
+            if(!fileBytes) return log("❌ Chưa chọn file!");
+            
+            let newBytes = new Uint8Array(fileBytes);
+            let count = 0;
+            
+            log("⏳ Đang quét tìm xương Đầu và Cột sống...");
+
+            // 1. Tìm tên xương bone_Head và bone_Spine
+            let boneHead = new TextEncoder().encode("bone_Head");
+            let boneSpine = new TextEncoder().encode("bone_Spine");
+
+            // 2. Cụm Scale Full Đỏ (Kéo giãn X, Y, Z lên 10.0)
+            let scaleBytes = floatToBytes(10.0); 
+            // (10.0 trong hệ Hex là 00 00 20 41)
+
+            // Quét qua file
+            for (let i = 0; i <= newBytes.length - 4; i++) {
+                let isHead = true;
+                // Kiểm tra xem có phải chữ bone_Head không
+                for (let j = 0; j < boneHead.length; j++) {
+                    if (newBytes[i+j] !== boneHead[j]) { isHead = false; break; }
+                }
+
+                if (isHead) {
+                    // Lùi lại 64 bytes để tìm cụm Scale 1.0
+                    let startScan = Math.max(0, i - 64);
+                    for (let k = startScan; k < i; k += 4) {
+                        let v0 = new DataView(newBytes.buffer, k, 4).getFloat32(0, true);
+                        let v1 = new DataView(newBytes.buffer, k+4, 4).getFloat32(0, true);
+                        let v2 = new DataView(newBytes.buffer, k+8, 4).getFloat32(0, true);
+                        
+                        // Nếu tìm thấy cụm 1.0 (Hitbox gốc)
+                        if (Math.abs(v0 - 1.0) < 0.1 && Math.abs(v1 - 1.0) < 0.1 && Math.abs(v2 - 1.0) < 0.1) {
+                            // Bơm Scale 10.0 (Phóng to toàn thân)
+                            for(let b=0; b<4; b++) newBytes[k+b] = scaleBytes[b]; 
+                            for(let b=0; b<4; b++) newBytes[k+4+b] = scaleBytes[b];
+                            for(let b=0; b<4; b++) newBytes[k+8+b] = scaleBytes[b];
+                            count++;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (count > 0) {
+                log(`✅ Đã bơm thành công ${count} vị trí! (Full Đỏ)`);
+                log(`⏳ Đang tạo file ZIP...`);
+                
+                const zip = new JSZip();
+                zip.file("com.garena.ffvn/files/contentcache/Optional/Android/gameassetbundles/" + fileName, newBytes);
+                const content = await zip.generateAsync({type:"blob"});
+                
+                document.getElementById('btnDownload').classList.remove('hidden');
+                document.getElementById('btnDownload').onclick = function() {
+                    const url = URL.createObjectURL(content);
+                    const a = document.createElement('a'); 
+                    a.href = url; 
+                    a.download = "Mod_" + fileName + ".zip"; 
+                    a.click();
+                };
+                log("✅ HOÀN TẤT! Tải file ZIP về và chép đè.");
+            } else {
+                log("❌ Không tìm thấy xương Đầu trong file.");
+            }
+        });
+    </script>
+</body>
+</html>
